@@ -1,0 +1,43 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<title>Project 15 | Raspberry Pi Intrusion Alert System</title>
+<style>
+body{font:16px/1.5 system-ui;color:#163147;background:#edf3f5;margin:0}section{max-width:760px;margin:30px auto;background:white;padding:5%;box-shadow:0 3px 12px #18314615}
+small,h2,b{color:#006963}small{letter-spacing:2px;font-weight:bold}h1{font-size:34px;line-height:1.13;margin:15px 0}h2{font-size:21px;margin:22px 0 6px}p{margin:6px 0 12px}table{width:100%;border-collapse:collapse;text-align:left;font-size:.94em}td,th{border-bottom:1px solid #cddadd;padding:7px}th{background:#e6f4f1}aside{border-left:4px solid #00877f;padding:10px 15px;background:#eff8f7}a{color:#006963}
+@page{size:A4;margin:17mm}@media print{body{background:white;font-size:10.5pt}section{padding:0;margin:0;box-shadow:none;break-after:page}section:last-child{break-after:auto}h1{font-size:24pt}}
+</style>
+<section><small>OPERATING SYSTEMS &nbsp; / &nbsp; CCA 15 &nbsp; / &nbsp; 01</small>
+<h1>Raspberry Pi Intrusion Alert System</h1>
+<p>The system detects movement, sounds an alarm and records when the area becomes active and clear. Two independent simulations demonstrate the circuit and the operating system behaviour without physical hardware.</p>
+<aside><b>Signal path</b><br>Motion input → GPIO state change → alarm output → timestamped CSV entry</aside>
+<h2>Embedded circuit</h2>
+<p>The Pico receives a rising edge from the passive infrared (PIR) sensor. The interrupt handler sets a flag. The main loop checks it every 10 ms, reads the input and switches the outputs before writing the event. A falling edge turns both outputs off.</p>
+<table><tr><th>Component<th>Wokwi wiring<th>Purpose
+<tr><td>PIR<td>OUT → GP16, VCC → VBUS, GND → GND<td>Digital motion input
+<tr><td>Piezo buzzer<td>2 → GP15, 1 → GND<td>1,200 Hz PWM tone
+<tr><td>Red LED<td>GP14 → 330 Ω → anode, cathode → GND<td>Visible alarm</table>
+<p>The sensor holds its output high for three seconds. More movement can extend that interval. The serial monitor and Pico CSV show the simulated clock and millisecond tick counter.</p>
+<h2>Laptop simulation</h2>
+<p>GPIO Zero’s MockFactory connects a virtual MotionSensor on GPIO 17 to a Buzzer on GPIO 27 through Python callbacks. Keyboard input holds the pin high for two seconds. Automatic mode runs two one-second bursts.</p>
+<p>In the terminal webcam mode, OpenCV resizes frames to 640 × 360, converts them to grayscale and smooths them. It compares consecutive frames and thresholds brightness differences above 25. A dilated region with contour area above 4,000 pixels triggers motion. The signal stays high until 1.5 seconds after the last qualifying change.</p>
+<h2>Live circuit dashboard</h2><p>SHOW_CIRCUIT.bat displays camera motion, GPIO state and saved events together. The dashboard uses a 5 × 5 blur, a brightness threshold of 24 and selectable minimum contour areas of 160, 850 or 3,000 pixels. Its LED mirrors the alarm in software. The separate Pico circuit uses its own pin numbers.</p><h2>Scope</h2>
+<p>The system reports movement. It cannot identify a person or determine intent. Lighting changes can trigger the camera, and very short pulses may be missed. These simulations demonstrate a prototype for coursework.</p>
+</section>
+<section><small>OPERATING SYSTEMS &nbsp; / &nbsp; CCA 15 &nbsp; / &nbsp; 02</small>
+<h1>Verification and viva notes</h1>
+<p>In the automatic laptop run, two motion bursts produced four records. The first alarm lasted 0.991 seconds and the second lasted 0.972 seconds. The table shows local time from <a href="laptop/sample_run.csv">the recorded CSV</a>.</p>
+<table><tr><th>Time (+05:30)<th>Event<th>Buzzer
+<tr><td>13:49:22.300<td>INTRUSION_DETECTED<td>ON
+<tr><td>13:49:23.291<td>AREA_CLEAR<td>OFF
+<tr><td>13:49:23.516<td>INTRUSION_DETECTED<td>ON
+<tr><td>13:49:24.488<td>AREA_CLEAR<td>OFF</table>
+<h2>Test coverage</h2>
+<p>Python tests passed for repeated high signals, consecutive bursts, shutdown during motion and the alarm thread exiting. OpenCV rejected identical synthetic frames and detected a large moving region. A five-pixel-wide synthetic bar triggered the dashboard and cleared after the hold period. A separate test ran the Pico script with simulated pins and verified LED, PWM and CSV transitions.</p>
+<p>Live camera performance, audible output and the interactive Wokwi circuit still need a demonstration. The tests measured event times, not end-to-end detection latency.</p>
+<h2>Questions for the viva</h2>
+<p><b>Why keep the interrupt handler short?</b><br>File writes can stall. The flag defers storage to the main loop so the interrupt handler returns promptly. Multiple rapid edges can collapse into one flag.</p>
+<p><b>How does the alarm avoid busy waiting?</b><br>The sound thread sleeps on a threading.Event until motion occurs. GPIO Zero samples the mock input at 50 Hz. The webcam separately processes frames while it is running.</p>
+<p><b>What is the critical section?</b><br>A lock protects the state change, CSV header check and row append together. This keeps callbacks and shutdown ordered within one process.</p>
+<p><b>What happens on Ctrl+C?</b><br>The signal handler raises KeyboardInterrupt. Cleanup stops sensing, clears an active alarm, wakes and joins the sound thread, then releases the virtual devices.</p>
+<aside><b>Demo sequence</b><br>Trigger the Wokwi PIR, wait for clear, then use keyboard mode. Press Enter, wait two seconds, quit and open the new CSV. Point out the two timestamps and corresponding buzzer states.</aside>
+<p>References &nbsp; <a href="https://docs.wokwi.com/parts/wokwi-pi-pico">Pico</a> · <a href="https://docs.wokwi.com/parts/wokwi-pir-motion-sensor">PIR</a> · <a href="https://docs.wokwi.com/parts/wokwi-buzzer">Buzzer</a> · <a href="https://gpiozero.readthedocs.io/en/stable/api_pins.html">GPIO Zero</a></p>
+</section></html>

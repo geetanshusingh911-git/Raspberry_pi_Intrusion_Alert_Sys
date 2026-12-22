@@ -1,0 +1,23 @@
+{
+ "version": 1,
+ "author": "OS Project 15",
+ "editor": "wokwi",
+ "parts": [
+  {"type":"wokwi-pi-pico","id":"pico","top":0,"left":0,"attrs":{"env":"micropython"}},
+  {"type":"wokwi-pir-motion-sensor","id":"pir","top":10,"left":190,"attrs":{"delayTime":"3"}},
+  {"type":"wokwi-buzzer","id":"bz","top":175,"left":-182,"attrs":{"volume":"0.5"}},
+  {"type":"wokwi-led","id":"led","top":55,"left":-158,"attrs":{"color":"red"}},
+  {"type":"wokwi-resistor","id":"r","top":140,"left":-122,"attrs":{"value":"330"}}
+ ],
+ "connections":[
+  ["pico:VBUS","pir:VCC","red",["h32","v115","h80"]],
+  ["pir:OUT","pico:GP16","green",["v90","h-100"]],
+  ["pir:GND","pico:GND.5","black",["v50","h-110"]],
+  ["pico:GP15","bz:2","orange",["h-25","v60"]],
+  ["bz:1","pico:GND.4","black",["v20","h-45","v-122"]],
+  ["pico:GP14","r:2","blue",["h-20","v-36"]],
+  ["r:1","led:A","blue",["h-20","v-30"]],
+  ["led:C","pico:GND.3","black",["v10","h-30","v-15"]]
+ ],
+ "dependencies":{}
+}

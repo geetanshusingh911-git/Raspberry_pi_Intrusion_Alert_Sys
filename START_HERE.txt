@@ -1,0 +1,59 @@
+CLASSROOM DEMO  |  Extract all files and double-click SHOW_CIRCUIT.bat
+Windows x64 Python 3.12 with Tk and pip can install from the bundled wheels
+offline. Other versions may need internet. Wait for the dashboard to open.
+
+1. Show the circuit at rest. Press Space for a two-second manual alarm.
+2. Click Start camera. Wait for calibration. Keep the laptop steady.
+3. Move a contrasting pen close to the camera against a plain background.
+   Red boxes mark changing pixels. GPIO 17 goes high, the indicator lights
+   and GPIO 27 activates the virtual buzzer. Mute silences only PC audio.
+4. Hold still for 1.5 seconds. Show both timestamps and repeat with a hand.
+   Cycle sensitivity to Medium or Low if background motion triggers alerts.
+5. Click Stop camera or Exit. Open laptop/intrusion_log.csv for the record.
+   Only event data is saved. The camera is a motion proxy, not a real PIR.
+   The drawing is a live logical schematic, not a physical wiring guide.
+   Wokwi is a separate Pico simulation and does not receive camera frames.
+
+OTHER DEMOS
+PROJECT 15   /   RASPBERRY PI INTRUSION ALERT SYSTEM
+
+1. Extract the entire ZIP into a writable folder. Use Python 3.12 with pip.
+2. Open RUN_WINDOWS.bat. Choose 2 for a hands-free test or 1 for keyboard.
+   Press Enter to simulate motion. Type q then Enter to exit, or press Ctrl+C.
+   The first launch creates an isolated environment using the supplied wheels.
+3. Open laptop/intrusion_log.csv after stopping. Close Excel before restarting
+   so the program can append rows. sample_run.csv is a separate test recording.
+4. Option 3 installs OpenCV online on first use. Allow camera access, wave,
+   then stay still. Press Q in the video window. Frames stay in memory.
+   If the camera fails, the program switches to keyboard control.
+5. Open Project_Report.html in a browser for the report and viva notes.
+   Use Print > Save as PDF for a paper copy.
+
+COMMAND LINE (from laptop, in a Python 3.12 virtual environment)
+python -m pip install --no-index --find-links wheels gpiozero
+python intrusion_system.py keyboard
+python intrusion_system.py demo --quiet
+python -m pip install opencv-python
+python intrusion_system.py camera
+python test_system.py
+
+Use python3 if needed. Non-Windows sound uses the terminal bell, which may
+be muted. The terminal and CSV still show alarm state. Run one instance at
+a time. If python is missing, install from https://www.python.org/downloads/
+and enable PATH. The wheels include third-party packages and license metadata.
+
+WOKWI (independent demo, internet required)
+Open https://wokwi.com/projects/new/micropython-pi-pico
+Replace main.py and diagram.json with the corresponding text from wokwi/.
+Leave test_pico.py on the laptop. Start simulation, select the PIR and
+click Simulate Motion. Expect the red LED, a tone and an alert line.
+Wait for the clear line and at least another 1.2 seconds before repeating.
+Check tab audio if silent. Copy serial output before ending a session.
+If a MicroPython REPL is available, interrupt with Ctrl+C and enter
+print(open("intrusion_log.csv").read())
+The simulated filesystem may reset on restart. The Pico clock may be unset.
+The laptop CSV is the durable wall-clock record for the laptop demo only.
+
+To check Pico logic locally from the extracted root, run
+python wokwi/test_pico.py
+This uses stand-in devices and does not render the circuit.
