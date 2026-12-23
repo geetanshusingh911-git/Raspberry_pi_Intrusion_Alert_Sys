@@ -6,8 +6,8 @@ from queue import SimpleQueue
 import cv2 as cv
 from intrusion_system import Monitor, LOG
 
-BG, PANEL, TEXT, DIM = "#091725", "#112638", "#eff6ff", "#a2bbce"
-GREEN, RED, GOLD = "#55e3b6", "#ff626a", "#ffcb65"
+BG, TEXT, DIM = "#ffffff", "#152537", "#45566a"
+GREEN, RED, RULE = "#006b51", "#b71c32", "#dce3e9"
 
 
 def detect(frame, prev, threshold):
@@ -46,7 +46,8 @@ class Dashboard:
         root.minsize(840, 490)
         self.c = tk.Canvas(root, bg=BG, highlightthickness=0)
         self.c.pack(fill="both", expand=True)
-        self.buttons = []
+        self.expanded = False
+        self.buttons = {}
         self.rows = []
         self.slot = []
         self.cancel = threading.Event()
@@ -56,16 +57,35 @@ class Dashboard:
         self.until = self.warm = 0
         self.sensitivity = 0
         self.manual = False
-        self.c.bind("<Button-1>", self.click)
-        root.bind("<space>", lambda e: self.pulse())
-        root.bind("<Escape>", lambda e: root.destroy())
+        actions = [
+            ("camera", self.toggle), ("view", self.expand),
+            ("sensitivity", self.change), ("test", self.pulse), ("sound", self.mute)
+        ]
+        for key, action in actions:
+            primary = key == "camera"
+            button = tk.Button(root, command=action, takefocus=True,
+                               font=("Segoe UI", -15, "bold"), cursor="hand2",
+                               bg=GREEN if primary else "#edf2f6",
+                               fg=BG if primary else TEXT, relief="flat",
+                               activebackground="#d6e7ee", activeforeground=TEXT,
+                               borderwidth=0, highlightthickness=0)
+            button.bind("<Return>", lambda e, fn=action: fn())
+            button.bind("<FocusIn>", lambda e: self.draw())
+            button.bind("<FocusOut>", lambda e: self.draw())
+            self.buttons[key] = button
+        root.bind("<space>", self.shortcut)
+        root.bind("<Escape>", lambda e: self.expand() if self.expanded else root.destroy())
+        root.bind("<F11>", lambda e: self.expand())
         self.tick()
 
-    def click(self, e):
-        for x, y, w, fn in self.buttons:
-            if x <= e.x/self.s <= x+w and y <= e.y/self.s <= y+38:
-                fn()
-                break
+    def shortcut(self, event):
+        # Preserve native Space activation when a button has keyboard focus.
+        if not isinstance(event.widget, tk.Button):
+            self.pulse()
+
+    def expand(self):
+        self.expanded = not self.expanded
+        self.root.attributes("-fullscreen", self.expanded)
 
     def pulse(self):
         self.manual = True
@@ -124,92 +144,108 @@ class Dashboard:
 
     def draw(self):
         c = self.c
-        c.delete("all")
-        self.buttons = []
-        s = self.s = min(c.winfo_width()/1100, c.winfo_height()/640)
-        if s < .1:
+        w, h = c.winfo_width(), c.winfo_height()
+        if w < 100 or h < 100:
             return
+        c.delete("all")
         on = self.m.active.is_set()
-        color = RED if on else GREEN
-        def box(x,y,w,h,fill):
-            c.create_rectangle(x*s,y*s,(x+w)*s,(y+h)*s,fill=fill,outline="")
-        def label(x,y,t,n=16,col=TEXT,bold=False,anchor="w"):
-            c.create_text(x*s,y*s,text=t,fill=col,anchor=anchor,
-                          font=("Segoe UI", -max(8,int(n*s)), "bold" if bold else "normal"))
-        def dot(x,y,r,fill):
-            c.create_oval((x-r)*s,(y-r)*s,(x+r)*s,(y+r)*s,fill=fill,outline="")
-        def line(col,*coords):
-            c.create_line(*[v*s for v in coords],fill=col,width=3*s)
-        def button(x,w,title,action,fill=PANEL):
-            box(x,583,w,38,fill)
-            label(x+w/2,602,title,15,TEXT,True,"center")
-            self.buttons.append((x,583,w,action))
-        label(24,34,"Raspberry Pi   /   Intrusion Alert System",27,TEXT,True)
-        dot(860,34,7,color)
-        label(880,34,"MOTION ALERT" if on else "AREA CLEAR",20,color,True)
-        box(24,70,592,380,PANEL)
-        label(40,93,self.status,17,TEXT,True)
-        label(598,93,"MANUAL TEST" if self.manual else "MOTION INPUT",13,GOLD if self.manual else DIM,True,"e")
-        box(32,118,576,324,"#07111c")
+        accent = RED if on else GREEN
+
+        def text(x, y, value, size=15, color=TEXT, bold=False, anchor="w"):
+            c.create_text(x, y, text=value, fill=color, anchor=anchor,
+                          font=("Segoe UI", -size, "bold" if bold else "normal"))
+
+        def dot(x, y, radius, fill):
+            c.create_oval(x-radius, y-radius, x+radius, y+radius, fill=fill, outline="")
+
+        def rule(y):
+            c.create_line(20, y, w-20, y, fill=RULE)
+
+        text(20, 32, "Intrusion alert", 25, TEXT, True)
+        state = "Test alarm" if self.manual else "Motion detected" if on else "Area clear"
+        text(w-20, 32, state, 18, accent, True, "e")
+        rule(61)
+
+        # Equal side columns keep the camera on the window centreline.
+        side = 190 if self.expanded else min(262, max(190, round(w*.24)))
+        bottom = h - (92 if self.expanded else 128)
+        cy = (104 + bottom)//2
+        width = min(w-2*side, int((bottom-110)*16/9))
+        height = round(width*9/16)
+        left = (w-width)//2
+        top = cy-height//2
+        text(20, 85, "Controls", 16, TEXT, True)
+        text(left, 85, self.status, 16, TEXT, True)
+        text(w-side/2, 85, "Raspberry Pi", 16, TEXT, True, "center")
+        titles = {
+            "camera": "Stop camera" if self.running else "Start camera",
+            "view": "Restore view" if self.expanded else "Larger view",
+            "sensitivity": "Sensitivity: " + ["High", "Medium", "Low"][self.sensitivity],
+            "test": "Test motion",
+            "sound": "Unmute" if self.m.quiet else "Mute",
+        }
+        gap = min(64, (bottom-110)//5)
+        for i, (key, button) in enumerate(self.buttons.items()):
+            y = cy - (gap*5)//2 + gap*i + 4
+            bh = gap-8
+            button.configure(text=titles[key])
+            button.place(x=20, y=y, width=side-40, height=bh)
+            if self.root.focus_get() == button:
+                c.create_rectangle(17, y-3, side-17, y+bh+3, outline="#185bbb", width=2)
+
         if self.running and self.last is not None:
-            width = int(576*s)
-            if self.photo is None or self.photo.width()!=width:
-                img = cv.resize(self.frame,(width,int(324*s)))
-                self.photo = tk.PhotoImage(data=cv.imencode(".ppm",img)[1].tobytes(),format="PPM")
-            c.create_image(32*s,118*s,anchor="nw",image=self.photo)
+            if self.photo is None or self.photo.width() != width:
+                img = cv.resize(self.frame, (width, height))
+                self.photo = tk.PhotoImage(data=cv.imencode(".ppm", img)[1].tobytes(),
+                                           format="PPM")
+            c.create_image(w//2, cy, image=self.photo)
         else:
-            label(320,250,"Start camera",29,GREEN,True,"center")
-            label(320,291,"Move a pen or hand in front of the lens.",18,TEXT,False,"center")
-            label(320,325,"Press Space to test the circuit without a camera.",15,DIM,False,"center")
-        box(632,70,444,380,PANEL)
-        label(650,94,"Virtual circuit",18,TEXT,True)
-        label(1058,94,"GPIO ZERO",13,DIM,True,"e")
-        wire = RED if on else "#547083"
-        line(wire,714,223,714,266,782,266)
-        line(wire,926,210,988,210,988,185)
-        line(wire,926,300,994,300,994,327)
-        box(675,161,78,60,"#247861")
-        dot(714,185,30,"#b4c8cf")
-        dot(714,185,23,"#e8f4f9")
-        dot(714,185,12,"#c8dae6")
-        label(714,136,"PIR input",16,TEXT,True,"center")
-        label(714,293,"HIGH" if on else "LOW",17,color,True,"center")
-        box(778,147,150,217,"#17634f")
-        for x in (788,917):
-            for y in range(160,358,14):
-                dot(x,y,3,GOLD)
-        box(814,178,76,48,"#103836")
-        label(852,202,"GPIO",18,TEXT,True,"center")
-        label(802,266,"17   IN",15,TEXT,True)
-        label(902,300,"OUT   27",15,TEXT,True,"e")
-        label(852,340,"Raspberry Pi",14,TEXT,True,"center")
-        dot(988,171,28,"#793741" if on else "#273b4a")
-        dot(988,171,18,RED if on else "#61404a")
-        label(988,236,"LED ON" if on else "LED OFF",15,color,True,"center")
-        dot(994,337,28,wire)
-        dot(994,337,24,"#07111c")
-        dot(994,337,9,wire)
-        if on:
-            for r in (34,41):
-                c.create_arc((994-r)*s,(337-r)*s,(994+r)*s,(337+r)*s,start=-35,extent=70,style="arc",outline=RED,width=2*s)
-        label(994,389,"Buzzer ON" if on else "Buzzer OFF",15,color,True,"center")
-        label(650,424,"LED mirrors the alarm   /   GPIO 27 drives the buzzer",14,DIM)
-        box(24,464,1052,104,PANEL)
-        label(42,490,"Event log",19,TEXT,True)
-        label(42,526,"Local time",14,DIM)
-        if not self.rows:
-            label(210,512,"Waiting for the first motion event",17,DIM)
-        for i,(row,saved) in enumerate(self.rows):
-            y=486+29*i
-            label(210,y,row[0][11:23],16)
-            label(393,y,row[1].replace("_"," "),16,RED if row[3]=="ON" else GREEN,True)
-            label(660,y,"Buzzer "+row[3],16)
-            label(885,y,"CSV saved" if saved else "CSV write failed",15,DIM if saved else GOLD)
-        button(24,185,"Stop camera" if self.running else "Start camera",self.toggle,"#096855")
-        button(221,230,"Sensitivity: "+["High","Medium","Low"][self.sensitivity],self.change)
-        button(463,206,"Test motion  [Space]",self.pulse)
-        button(681,175,"Unmute" if self.m.quiet else "Mute",self.mute)
-        button(868,208,"Exit  [Esc]",self.root.destroy)
+            c.create_rectangle(left, top, left+width, top+height,
+                               outline=RULE, fill="#f8fafb")
+            x = w//2
+            c.create_rectangle(x-28, cy-15, x+10, cy+15, outline=DIM, width=3)
+            c.create_polygon(x+10, cy-5, x+27, cy-14, x+27, cy+14, x+10, cy+5,
+                             outline=DIM, fill="", width=3)
+            c.create_line(x-32, cy-26, x+32, cy+26, fill=DIM, width=3)
+
+        # Signal diagram follows the same virtual GPIO state as the event log.
+        x = w-side//2
+        dy = min(109, (bottom-110)//3)
+        wire = RED if on else "#748899"
+        c.create_line(x, cy-dy+8, x, cy-36, fill=wire, width=3, arrow="last")
+        dot(x, cy-dy-10, 22, "#aebfc9")
+        dot(x, cy-dy-10, 18, "#edf4fa")
+        dot(x, cy-dy-10, 11, "#d0dfe8")
+        text(x+30, cy-dy-10, "PIR", 14, DIM, True)
+        c.create_rectangle(x-72, cy-35, x+72, cy+35, fill="#09664f", outline="")
+        for dx in (-61, 61):
+            for offset in range(-24, 25, 12):
+                dot(x+dx, cy+offset, 3, "#f3d17e")
+        text(x, cy-13, "GPIO 17  IN", 14, BG, True, "center")
+        text(x, cy+13, "GPIO 27  OUT", 14, BG, True, "center")
+        y = cy+dy-10
+        for dx in (-44, 44):
+            c.create_line(x, cy+35, x, cy+44, x+dx, cy+44, x+dx, y-16,
+                          fill=wire, width=3)
+        dot(x-44, y, 17, "#ffccd2" if on else RULE)
+        dot(x-44, y, 11, RED if on else "#91a2b0")
+        dot(x+44, y, 17, TEXT)
+        dot(x+44, y, 8, RED if on else "#91a2b0")
+        for dx, name in [(-44, "LED"), (44, "Buzzer")]:
+            text(x+dx, y+29, name+(" on" if on else " off"), 14,
+                 RED if on else DIM, True, "center")
+
+        rule(bottom)
+        text(20, bottom+20, "Event log", 16, TEXT, True)
+        for i, (row, saved) in enumerate(self.rows):
+            y = bottom+18+i*(25 if self.expanded else 35)
+            high = row[3] == "ON"
+            text(side, y, row[0][11:23], 14, DIM)
+            text(w*.42, y, "Motion detected" if high else "Area clear",
+                 15, RED if high else GREEN, True)
+            text(w*.65, y, "Alarm "+row[3].lower(), 14)
+            text(w-20, y, "CSV saved" if saved else "CSV write failed",
+                 14, DIM if saved else RED, False, "e")
 
 
 if __name__ == "__main__":
